@@ -1,5 +1,5 @@
 
-name: Generate India Villages
+name: Generate India State and UT JSON Files
 
 on:
   workflow_dispatch:
@@ -22,70 +22,149 @@ jobs:
         with:
           node-version: 20
 
-      - name: Generate india.json
+      - name: Generate State and UT JSON Files
         run: |
-          rm -f india.json
-
           node <<'EOF'
           const fs = require("fs");
+          const path = require("path");
 
-          const stateFiles = [
-            "telangana.v1.json"
+          // ==========================================
+          // STATES - ALPHABETICAL ORDER
+          // Codes: 01 to 28
+          // ==========================================
 
+          const states = [
+            { code: "01", folder: "andhra-pradesh", file: "andhra-pradesh.v1.json" },
+            { code: "02", folder: "arunachal-pradesh", file: "arunachal-pradesh.v1.json" },
+            { code: "03", folder: "assam", file: "assam.v1.json" },
+            { code: "04", folder: "bihar", file: "bihar.v1.json" },
+            { code: "05", folder: "chhattisgarh", file: "chhattisgarh.v1.json" },
+            { code: "06", folder: "goa", file: "goa.v1.json" },
+            { code: "07", folder: "gujarat", file: "gujarat.v1.json" },
+            { code: "08", folder: "haryana", file: "haryana.v1.json" },
+            { code: "09", folder: "himachal-pradesh", file: "himachal-pradesh.v1.json" },
+            { code: "10", folder: "jharkhand", file: "jharkhand.v1.json" },
+            { code: "11", folder: "karnataka", file: "karnataka.v1.json" },
+            { code: "12", folder: "kerala", file: "kerala.v1.json" },
+            { code: "13", folder: "madhya-pradesh", file: "madhya-pradesh.v1.json" },
+            { code: "14", folder: "maharashtra", file: "maharashtra.v1.json" },
+            { code: "15", folder: "manipur", file: "manipur.v1.json" },
+            { code: "16", folder: "meghalaya", file: "meghalaya.v1.json" },
+            { code: "17", folder: "mizoram", file: "mizoram.v1.json" },
+            { code: "18", folder: "nagaland", file: "nagaland.v1.json" },
+            { code: "19", folder: "odisha", file: "odisha.v1.json" },
+            { code: "20", folder: "punjab", file: "punjab.v1.json" },
+            { code: "21", folder: "rajasthan", file: "rajasthan.v1.json" },
+            { code: "22", folder: "sikkim", file: "sikkim.v1.json" },
+            { code: "23", folder: "tamil-nadu", file: "tamil-nadu.v1.json" },
+            { code: "24", folder: "telangana", file: "telangana.v1.json" },
+            { code: "25", folder: "tripura", file: "tripura.v1.json" },
+            { code: "26", folder: "uttar-pradesh", file: "uttar-pradesh.v1.json" },
+            { code: "27", folder: "uttarakhand", file: "uttarakhand.v1.json" },
+            { code: "28", folder: "west-bengal", file: "west-bengal.v1.json" }
           ];
 
-          const villages = [];
+          // ==========================================
+          // UNION TERRITORIES - ALPHABETICAL ORDER
+          // Codes: 29 to 35
+          // Chandigarh excluded as requested.
+          // ==========================================
+
+          const uts = [
+            { code: "29", folder: "andaman-and-nicobar-islands", file: "andaman-and-nicobar-islands.v1.json" },
+            { code: "30", folder: "the-dadra-and-nagar-haveli-and-daman-and-diu", file: "the-dadra-and-nagar-haveli-and-daman-and-diu.v1.json" },
+            { code: "31", folder: "delhi", file: "delhi.v1.json" },
+            { code: "32", folder: "jammu-and-kashmir", file: "jammu-and-kashmir.v1.json" },
+            { code: "33", folder: "ladakh", file: "ladakh.v1.json" },
+            { code: "34", folder: "lakshadweep", file: "lakshadweep.v1.json" },
+            { code: "35", folder: "puducherry", file: "puducherry.v1.json" }
+          ];
+
+          const regions = [...states, ...uts];
+
+          const OUTPUT_ROOT = "india";
+
+          // ==========================================
+          // NAME CLEANING
+          // Existing cleaning rules retained.
+          // ==========================================
 
           function cleanName(name) {
-            return String(name)
-
-              // Remove (...) completely
+            return String(name || "")
               .replace(/\s*\([^)]*\)\s*/g, "")
-
-              // Remove quotation marks
               .replace(/["']/g, "")
-
-              // Remove backticks
               .replace(/`/g, "")
-
-              // A. Vemavaram -> A.Vemavaram
               .replace(/\.\s+/g, ".")
-
-              // Remove spaces around hyphen
               .replace(/\s*-\s*/g, "-")
-
-              // Remove spaces around slash
               .replace(/\s*\/\s*/g, "/")
-
-              // Remove spaces after comma
               .replace(/,\s+/g, ",")
-
-              // Remove remaining spaces
               .replace(/\s+/g, "")
-
               .trim();
           }
 
-          stateFiles.forEach((fileName, index) => {
+          function compareNames(a, b) {
+            return a.localeCompare(b, "en", {
+              sensitivity: "base",
+              numeric: true
+            });
+          }
 
-            const stateNumber = index + 1;
-            const filePath = `geo/${fileName}`;
+          fs.mkdirSync(OUTPUT_ROOT, { recursive: true });
 
-            console.log(`Processing ${stateNumber}: ${filePath}`);
+          // ==========================================
+          // PROCESS EACH STATE AND UT SEPARATELY
+          // ==========================================
+
+          for (const region of regions) {
+
+            console.log(
+              `\nProcessing ${region.folder} - Code ${region.code}`
+            );
+
+            const sourcePath = path.join("geo", region.file);
+
+            if (!fs.existsSync(sourcePath)) {
+              throw new Error(
+                `Missing source file: ${sourcePath}`
+              );
+            }
 
             const data = JSON.parse(
-              fs.readFileSync(filePath, "utf8")
+              fs.readFileSync(sourcePath, "utf8")
             );
+
+            const villages = [];
+
+            const districtNames = new Set();
+            const mandalMap = new Map();
+
+            // ==========================================
+            // READ GEO SOURCE
+            // ==========================================
 
             for (const district of Object.values(data.districts || {})) {
 
-              const districtName = district.name;
+              const districtName = cleanName(district.name);
+
+              if (!districtName) continue;
+
+              districtNames.add(districtName);
 
               for (const mandal of Object.values(
                 district.subdistricts || {}
               )) {
 
-                const mandalName = mandal.name;
+                const mandalName = cleanName(mandal.name);
+
+                if (!mandalName) continue;
+
+                const mandalKey =
+                  `${districtName}|||${mandalName}`;
+
+                mandalMap.set(mandalKey, {
+                  n: mandalName,
+                  district: districtName
+                });
 
                 for (const village of (mandal.villages || [])) {
 
@@ -94,51 +173,207 @@ jobs:
                   const villageName =
                     cleanName(village.name || "");
 
-                  villages.push({
-                    s: stateNumber,
-                    d: cleanName(village.d || districtName),
-                    m: cleanName(village.m || mandalName),
-                    n: villageName || "Village",
-                    p: String(village.pincode).trim()
+                  const villageDistrict =
+                    cleanName(village.d || districtName);
+
+                  const villageMandal =
+                    cleanName(village.m || mandalName);
+
+                  // Include effective names in ID maps.
+                  districtNames.add(villageDistrict);
+
+                  const effectiveMandalKey =
+                    `${villageDistrict}|||${villageMandal}`;
+
+                  mandalMap.set(effectiveMandalKey, {
+                    n: villageMandal,
+                    district: villageDistrict
                   });
 
+                  villages.push({
+                    s: region.code,
+                    d: villageDistrict,
+                    m: villageMandal,
+                    n: villageName || "Village",
+                    p: String(village.pincode).trim(),
+                    i: 0,
+                    l: 0,
+                    t: 0
+                  });
                 }
               }
             }
-          });
 
-          villages.sort((a, b) =>
-            a.n.localeCompare(b.n)
-          );
+            // ==========================================
+            // DISTRICT IDs
+            // Restart from 1 for every state/UT.
+            // ==========================================
 
-          // Assign sequential village IDs in final sorted order.
-          villages.forEach((village, index) => {
-            village.i = index + 1;
-          });
+            const sortedDistricts = [...districtNames]
+              .sort(compareNames);
 
-          fs.writeFileSync(
-            "india.json",
-            JSON.stringify(villages),
-            "utf8"
-          );
+            const districtIdMap = new Map();
 
-          console.log(`Generated ${villages.length} villages.`);
+            const districts = sortedDistricts.map(
+              (districtName, index) => {
+
+                const id = index + 1;
+
+                districtIdMap.set(districtName, id);
+
+                return {
+                  n: districtName,
+                  t: id
+                };
+              }
+            );
+
+            // ==========================================
+            // MANDAL IDs
+            // Restart from 1 for every state/UT.
+            // Each mandal gets one ID within its region.
+            // ==========================================
+
+            const sortedMandals = [...mandalMap.entries()]
+              .sort((a, b) =>
+                compareNames(a[1].district, b[1].district) ||
+                compareNames(a[1].n, b[1].n)
+              );
+
+            const mandalIdMap = new Map();
+
+            const mandals = sortedMandals.map(
+              ([mandalKey, mandal], index) => {
+
+                const id = index + 1;
+
+                mandalIdMap.set(mandalKey, id);
+
+                return {
+                  n: mandal.n,
+                  l: id
+                };
+              }
+            );
+
+            // ==========================================
+            // VILLAGE IDs
+            // Restart from 1 for every state/UT.
+            // ==========================================
+
+            villages.sort((a, b) =>
+              compareNames(a.n, b.n) ||
+              compareNames(a.d, b.d) ||
+              compareNames(a.m, b.m) ||
+              compareNames(a.p, b.p)
+            );
+
+            const villageOutput = villages.map(
+              (village, index) => {
+
+                const districtId =
+                  districtIdMap.get(village.d);
+
+                const mandalKey =
+                  `${village.d}|||${village.m}`;
+
+                const mandalId =
+                  mandalIdMap.get(mandalKey);
+
+                if (
+                  districtId === undefined ||
+                  mandalId === undefined
+                ) {
+                  throw new Error(
+                    `Missing ID for village: ${village.n}`
+                  );
+                }
+
+                return {
+                  s: region.code,
+                  d: village.d,
+                  m: village.m,
+                  n: village.n,
+                  p: village.p,
+                  i: index + 1,
+                  l: mandalId,
+                  t: districtId
+                };
+              }
+            );
+
+            // ==========================================
+            // VILLAGE JSON FILENAME
+            // 2-digit region code + 8-digit file number.
+            // ==========================================
+
+            const villageFileName =
+              `${region.code}00000001.json`;
+
+            // ==========================================
+            // CREATE REGION FOLDER
+            // ==========================================
+
+            const outputDir = path.join(
+              OUTPUT_ROOT,
+              region.folder
+            );
+
+            fs.mkdirSync(outputDir, { recursive: true });
+
+            // ==========================================
+            // WRITE THREE JSON FILES
+            // ==========================================
+
+            // 1. Villages
+            fs.writeFileSync(
+              path.join(outputDir, villageFileName),
+              JSON.stringify(villageOutput),
+              "utf8"
+            );
+
+            // 2. Mandals
+            fs.writeFileSync(
+              path.join(outputDir, "mandals.json"),
+              JSON.stringify(mandals),
+              "utf8"
+            );
+
+            // 3. Districts
+            fs.writeFileSync(
+              path.join(outputDir, "districts.json"),
+              JSON.stringify(districts),
+              "utf8"
+            );
+
+            console.log(
+              `Generated ${region.folder}: ` +
+              `${villageOutput.length} villages, ` +
+              `${mandals.length} mandals, ` +
+              `${districts.length} districts`
+            );
+
+            console.log(
+              `Village JSON: ${outputDir}/${villageFileName}`
+            );
+          }
+
           console.log(
-            `Size: ${fs.statSync("india.json").size} bytes`
+            "\nSuccessfully generated all 28 states and 7 UTs."
           );
           EOF
 
-      - name: Commit & Push
+      - name: Commit and Push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add india.json
+          git add india/
 
           if git diff --cached --quiet; then
             echo "No changes detected."
             exit 0
           fi
 
-          git commit -m "Auto-generate india.json"
+          git commit -m "Generate state and UT village JSON files"
           git push
