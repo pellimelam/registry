@@ -1,3 +1,4 @@
+
 name: Generate India Villages
 
 on:
@@ -109,6 +110,11 @@ jobs:
           villages.sort((a, b) =>
             a.n.localeCompare(b.n)
           );
+
+          // Assign sequential village IDs in final sorted order.
+          villages.forEach((village, index) => {
+            village.i = index + 1;
+          });
 
           fs.writeFileSync(
             "india.json",
