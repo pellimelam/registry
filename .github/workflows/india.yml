@@ -27,10 +27,10 @@ jobs:
           node <<'EOF'
           const fs = require("fs");
           const path = require("path");
+          const crypto = require("crypto");
 
           // ==========================================
           // STATES - ALPHABETICAL ORDER
-          // Codes: 01 to 28
           // ==========================================
 
           const states = [
@@ -66,7 +66,6 @@ jobs:
 
           // ==========================================
           // UNION TERRITORIES - ALPHABETICAL ORDER
-          // Codes: 29 to 35
           // Chandigarh excluded as requested.
           // ==========================================
 
@@ -85,8 +84,40 @@ jobs:
           const OUTPUT_ROOT = "india";
 
           // ==========================================
+          // GENERATE UNIQUE 8-DIGIT SUFFIXES
+          // Every digit is between 1 and 9.
+          // No zeros.
+          // Stable across workflow runs.
+          // Unique across all regions.
+          // ==========================================
+
+          const usedSuffixes = new Set();
+          const regionSuffixes = new Map();
+
+          for (const region of regions) {
+            let attempt = 0;
+            let suffix;
+
+            do {
+              const hash = crypto
+                .createHash("sha256")
+                .update(`${region.folder}-${attempt}`)
+                .digest("hex");
+
+              suffix = [...hash.slice(0, 8)]
+                .map(char => (parseInt(char, 16) % 9) + 1)
+                .join("");
+
+              attempt++;
+            } while (usedSuffixes.has(suffix));
+
+            usedSuffixes.add(suffix);
+            regionSuffixes.set(region.code, suffix);
+          }
+
+          // ==========================================
           // NAME CLEANING
-          // Existing cleaning rules retained.
+          // Original cleaning rules retained.
           // ==========================================
 
           function cleanName(name) {
@@ -124,9 +155,7 @@ jobs:
             const sourcePath = path.join("geo", region.file);
 
             if (!fs.existsSync(sourcePath)) {
-              throw new Error(
-                `Missing source file: ${sourcePath}`
-              );
+              throw new Error(`Missing source file: ${sourcePath}`);
             }
 
             const data = JSON.parse(
@@ -134,12 +163,11 @@ jobs:
             );
 
             const villages = [];
-
             const districtNames = new Set();
             const mandalMap = new Map();
 
             // ==========================================
-            // READ GEO SOURCE
+            // READ SOURCE GEO DATA
             // ==========================================
 
             for (const district of Object.values(data.districts || {})) {
@@ -179,7 +207,6 @@ jobs:
                   const villageMandal =
                     cleanName(village.m || mandalName);
 
-                  // Include effective names in ID maps.
                   districtNames.add(villageDistrict);
 
                   const effectiveMandalKey =
@@ -206,7 +233,7 @@ jobs:
 
             // ==========================================
             // DISTRICT IDs
-            // Restart from 1 for every state/UT.
+            // Restart from 1 for every region.
             // ==========================================
 
             const sortedDistricts = [...districtNames]
@@ -230,8 +257,8 @@ jobs:
 
             // ==========================================
             // MANDAL IDs
-            // Restart from 1 for every state/UT.
-            // Each mandal gets one ID within its region.
+            // Restart from 1 for every region.
+            // Same mandal in same district shares ID.
             // ==========================================
 
             const sortedMandals = [...mandalMap.entries()]
@@ -258,7 +285,7 @@ jobs:
 
             // ==========================================
             // VILLAGE IDs
-            // Restart from 1 for every state/UT.
+            // Restart from 1 for every region.
             // ==========================================
 
             villages.sort((a, b) =>
@@ -303,12 +330,15 @@ jobs:
             );
 
             // ==========================================
-            // VILLAGE JSON FILENAME
-            // 2-digit region code + 8-digit file number.
+            // 10-DIGIT JSON FILENAME
+            // First 2 digits = region code.
+            // Remaining 8 digits = unique non-zero digits.
             // ==========================================
 
             const villageFileName =
-              `${region.code}00000001.json`;
+              region.code +
+              regionSuffixes.get(region.code) +
+              ".json";
 
             // ==========================================
             // CREATE REGION FOLDER
@@ -321,25 +351,38 @@ jobs:
 
             fs.mkdirSync(outputDir, { recursive: true });
 
+            // Remove previous JSON files so each folder
+            // contains only the three generated JSON files.
+            for (const file of fs.readdirSync(outputDir)) {
+              if (file.endsWith(".json")) {
+                fs.unlinkSync(path.join(outputDir, file));
+              }
+            }
+
             // ==========================================
-            // WRITE THREE JSON FILES
+            // 1. VILLAGE JSON
             // ==========================================
 
-            // 1. Villages
             fs.writeFileSync(
               path.join(outputDir, villageFileName),
               JSON.stringify(villageOutput),
               "utf8"
             );
 
-            // 2. Mandals
+            // ==========================================
+            // 2. MANDAL JSON
+            // ==========================================
+
             fs.writeFileSync(
               path.join(outputDir, "mandals.json"),
               JSON.stringify(mandals),
               "utf8"
             );
 
-            // 3. Districts
+            // ==========================================
+            // 3. DISTRICT JSON
+            // ==========================================
+
             fs.writeFileSync(
               path.join(outputDir, "districts.json"),
               JSON.stringify(districts),
