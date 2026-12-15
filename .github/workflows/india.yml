@@ -84,6 +84,14 @@ jobs:
           const OUTPUT_ROOT = "india";
 
           // ==========================================
+          // NATIONAL VILLAGE ID
+          // Continuous across all states and UTs.
+          // Starts from 1 and never resets per region.
+          // ==========================================
+
+          let nationalVillageId = 0;
+
+          // ==========================================
           // GENERATE UNIQUE 8-DIGIT SUFFIXES
           // Every digit is between 1 and 9.
           // No zeros.
@@ -225,7 +233,8 @@ jobs:
                     p: String(village.pincode).trim(),
                     i: 0,
                     l: 0,
-                    t: 0
+                    t: 0,
+                    o: 0
                   });
                 }
               }
@@ -285,7 +294,8 @@ jobs:
 
             // ==========================================
             // VILLAGE IDs
-            // Restart from 1 for every region.
+            // i restarts from 1 for every region.
+            // o continues nationally across all regions.
             // ==========================================
 
             villages.sort((a, b) =>
@@ -295,7 +305,7 @@ jobs:
               compareNames(a.p, b.p)
             );
 
-            const villageOutput = villages.map(
+            const villageRecords = villages.map(
               (village, index) => {
 
                 const districtId =
@@ -316,6 +326,8 @@ jobs:
                   );
                 }
 
+                nationalVillageId++;
+
                 return {
                   s: region.code,
                   d: village.d,
@@ -324,10 +336,32 @@ jobs:
                   p: village.p,
                   i: index + 1,
                   l: mandalId,
-                  t: districtId
+                  t: districtId,
+                  o: nationalVillageId
                 };
               }
             );
+
+            // ==========================================
+            // COMPRESSED VILLAGE JSON
+            // Field names are stored only once.
+            // Every data row follows the fields order.
+            // ==========================================
+
+            const villageOutput = {
+              fields: ["s", "d", "m", "n", "p", "i", "l", "t", "o"],
+              data: villageRecords.map(village => [
+                village.s,
+                village.d,
+                village.m,
+                village.n,
+                village.p,
+                village.i,
+                village.l,
+                village.t,
+                village.o
+              ])
+            };
 
             // ==========================================
             // 10-DIGIT JSON FILENAME
@@ -391,7 +425,7 @@ jobs:
 
             console.log(
               `Generated ${region.folder}: ` +
-              `${villageOutput.length} villages, ` +
+              `${villageRecords.length} villages, ` +
               `${mandals.length} mandals, ` +
               `${districts.length} districts`
             );
@@ -399,11 +433,24 @@ jobs:
             console.log(
               `Village JSON: ${outputDir}/${villageFileName}`
             );
+
+            console.log(
+              `National village ID range: ${
+                villageRecords.length
+                  ? villageRecords[0].o + " - " + villageRecords[villageRecords.length - 1].o
+                  : "No villages"
+              }`
+            );
           }
 
           console.log(
-            "\nSuccessfully generated all 28 states and 7 UTs."
+            `\nSuccessfully generated all 28 states and 7 UTs.`
           );
+
+          console.log(
+            `Total national village IDs generated: ${nationalVillageId}`
+          );
+
           EOF
 
       - name: Commit and Push
